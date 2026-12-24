@@ -1,27 +1,41 @@
 import type { ReactElement } from 'react';
 import { Panel } from '@/components/atoms/Panel';
-import { ProgressBar } from '@/components/atoms/ProgressBar';
-import { StatBadge } from '@/components/molecules/StatBadge';
-import { formatLoad, formatPercent } from '@/services/format';
-import type { SystemSnapshot } from '@/types/system';
+import { CoreBars } from '@/components/molecules/CoreBars';
+import { HistoryChart } from '@/components/molecules/HistoryChart';
+import type { HistorySample } from '@/hooks/useSystemMonitor';
+import { formatCpuModel, formatLoad, formatPercent } from '@/services/format';
+import type { CpuSnapshot, LoadSnapshot } from '@/types/system';
 
 interface CpuPanelProps {
-  snapshot: SystemSnapshot;
+  cpu: CpuSnapshot;
+  load: LoadSnapshot;
+  history: HistorySample[];
+  windowMs: number;
 }
 
-export function CpuPanel({ snapshot }: CpuPanelProps): ReactElement {
+export function CpuPanel({ cpu, load, history, windowMs }: CpuPanelProps): ReactElement {
   return (
-    <Panel title="CPU" subtitle={snapshot.cpu.model}>
-      <div className="mb-4 grid gap-3 md:grid-cols-4">
-        <StatBadge label="Overall" value={formatPercent(snapshot.cpu.overall)} />
-        <StatBadge label="Cores" value={String(snapshot.cpu.cores)} />
-        <StatBadge label="Load 1m" value={formatLoad(snapshot.load.one)} />
-        <StatBadge label="Uptime" value={snapshot.load.uptime} />
-      </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {snapshot.cpu.perCore.map((core) => (
-          <ProgressBar key={core.label} label={core.label} value={core.usage} tone="green" />
-        ))}
+    <Panel title="CPU" aside={formatCpuModel(cpu.model)}>
+      <div className="grid gap-6 sm:grid-cols-[3fr_2fr]">
+        <div className="min-w-0">
+          <div className="mb-2.5 flex items-baseline justify-between gap-4">
+            <span className="text-4xl leading-none font-semibold text-ink">{formatPercent(cpu.overall)}</span>
+            <span className="text-xs text-ink-dim tabular-nums" title="Average number of processes waiting to run over the last 1, 5 and 15 minutes">
+              Load <span className="text-ink-muted">{formatLoad(load.one)}</span> 1m{' '}
+              <span className="ml-1.5 text-ink-muted">{formatLoad(load.five)}</span> 5m{' '}
+              <span className="ml-1.5 text-ink-muted">{formatLoad(load.fifteen)}</span> 15m
+            </span>
+          </div>
+          <HistoryChart
+            label="CPU usage"
+            times={history.map(({ time }) => time)}
+            series={[{ label: 'CPU', tone: 'cpu', values: history.map((sample) => sample.cpu) }]}
+            windowMs={windowMs}
+            max={1}
+            formatValue={formatPercent}
+          />
+        </div>
+        <CoreBars cores={cpu.perCore} />
       </div>
     </Panel>
   );

@@ -36,6 +36,7 @@ sudo snap connect system-glancer:network-observe
 - React 19 + TypeScript 6
 - Vite 8
 - Tailwind CSS 4
+- Ubuntu Sans fonts, bundled via Fontsource
 - Vitest + React Testing Library
 - electron-store
 
@@ -48,13 +49,23 @@ sudo snap connect system-glancer:network-observe
 
 ## Features
 
-- Live CPU, memory, swap, and load averages
-- Disk usage overview for mounted physical devices with vendor and model labels
+- One-screen dashboard: only the process table and the side column scroll
+- Live CPU, per-core, memory, swap, and load averages
+- History charts for CPU, memory, and network, with a readout on hover
+- Disk usage overview for mounted physical devices with free space and model labels
 - Network summary for physical interfaces and localhost with merged IPv4 and IPv6 addresses, subnet masks, and gateways
-- Top processes by CPU usage
-- Sensor temperature readings via sysfs (`/sys/class/hwmon/`) in a two-column dashboard grid
+- Searchable, sortable table of all processes, with a confirmation step before terminating one
+- Warnings when a disk, memory, or a temperature sensor gets close to its limit
+- Sensor temperature readings via sysfs (`/sys/class/hwmon/`)
 - Custom application menu with File, Edit, View, Window, Help (GitHub link + About panel)
-- Stored refresh interval preference via electron-store
+- Dark, light, and system themes
+- Refresh interval and theme preferences stored via electron-store
+
+## Keyboard Shortcuts
+
+- `/` or `Ctrl+F` — search processes
+- `Esc` — clear the search or close a dialog
+- `P` — pause or resume updates
 
 ## Snap Notes
 

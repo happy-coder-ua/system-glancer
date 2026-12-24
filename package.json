@@ -1,7 +1,7 @@
 {
   "name": "system-glancer",
   "productName": "System Glancer",
-  "version": "1.0.14",
+  "version": "1.1.0",
   "description": "Ubuntu system monitor desktop app inspired by Glances",
   "author": {
     "name": "Serhii Kaminskyi",
@@ -51,9 +51,8 @@
     }
   },
   "devDependencies": {
-    "electron-store": "^11.0.2",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
+    "@fontsource-variable/ubuntu-sans": "^5.3.1",
+    "@fontsource-variable/ubuntu-sans-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.2.2",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
@@ -64,7 +63,10 @@
     "@vitejs/plugin-react": "^6.0.1",
     "electron": "^41.1.0",
     "electron-builder": "^26.8.1",
+    "electron-store": "^11.0.2",
     "jsdom": "^26.1.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
     "tailwindcss": "^4.2.2",
     "typescript": "^6.0.2",
     "vite": "^8.0.3",

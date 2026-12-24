@@ -1,28 +1,134 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import App from '@/App';
 
+function getPanel(name: string): HTMLElement {
+  return screen.getByRole('region', { name });
+}
+
+function getProcessNames(): Array<string | null> {
+  return within(getPanel('Processes'))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell')[0].textContent);
+}
+
+async function renderDashboard(): Promise<void> {
+  render(<App />);
+  await screen.findByRole('heading', { name: 'ubuntu-box' });
+}
+
 describe('App', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renders the dashboard with system data', async () => {
-    render(<App />);
+    await renderDashboard();
 
+    expect(screen.getByText(/Linux 6\.8\.0 · x64 · up 2d 4h 12m/)).toBeInTheDocument();
+    expect(within(getPanel('CPU')).getByText('32%')).toBeInTheDocument();
+    expect(within(getPanel('CPU')).getAllByRole('meter')).toHaveLength(4);
+    expect(within(getPanel('Memory')).getByText('Swap 512 MB of 4.0 GB')).toBeInTheDocument();
+    expect(within(getPanel('Disks')).getByText('SAMSUNG MZALQ512HBLU-00BL2')).toBeInTheDocument();
+
+    const interfaces = within(getPanel('Interfaces'));
+    expect(interfaces.getByRole('button', { name: '192.168.0.10' })).toBeInTheDocument();
+    expect(interfaces.getByRole('button', { name: 'fe80::1234' })).toBeInTheDocument();
+    expect(interfaces.getByText('Mask 255.255.255.0, /64 · Gateway 192.168.0.1')).toBeInTheDocument();
+
+    expect(getProcessNames()).toEqual(['gnome-shell', 'postgres']);
+  });
+
+  it('leaves loopback traffic out of the network total', async () => {
+    await renderDashboard();
+
+    expect(within(getPanel('Network')).getByText('2.0 KB/s')).toBeInTheDocument();
+    expect(within(getPanel('Network')).getByText('1.0 KB/s')).toBeInTheDocument();
+  });
+
+  it('marks readings close to their limit with more than color', async () => {
+    await renderDashboard();
+
+    const temperatures = within(getPanel('Temperatures'));
+    expect(temperatures.getByText('NVMe drive').parentElement).toHaveTextContent('High:84°C');
+    expect(temperatures.getByText('CPU core 1').parentElement).not.toHaveTextContent('High:');
+  });
+
+  it('sorts and filters processes', async () => {
+    const user = userEvent.setup();
+    await renderDashboard();
+
+    await user.click(screen.getByRole('button', { name: 'Memory' }));
+    expect(getProcessNames()).toEqual(['postgres', 'gnome-shell']);
+    expect(screen.getByRole('columnheader', { name: 'Memory' })).toHaveAttribute('aria-sort', 'descending');
+
+    await user.keyboard('/wayland');
+    expect(screen.getByRole('textbox', { name: 'Search processes' })).toHaveValue('wayland');
+    expect(getProcessNames()).toEqual(['gnome-shell']);
+
+    await user.keyboard('zzz');
+    expect(screen.getByText('No process matches “waylandzzz”.')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(getProcessNames()).toHaveLength(2);
+  });
+
+  it('terminates a process only after confirmation', async () => {
+    const user = userEvent.setup();
+    await renderDashboard();
+    const terminateButton = screen.getByRole('button', { name: 'Terminate postgres (PID 2002)' });
+
+    await user.click(terminateButton);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.electronAPI.killProcess).not.toHaveBeenCalled();
+
+    vi.mocked(window.electronAPI.killProcess).mockResolvedValueOnce({ ok: false, error: 'kill EPERM' });
+    await user.click(terminateButton);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Terminate' }));
+    expect(window.electronAPI.killProcess).toHaveBeenCalledExactlyOnceWith(2002);
+    expect(await screen.findByText(/Can’t terminate postgres \(PID 2002\): permission denied/)).toBeInTheDocument();
+  });
+
+  it('stops polling while paused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderDashboard();
+    await act(() => vi.advanceTimersByTimeAsync(4100));
+    const callsBeforePause = vi.mocked(window.electronAPI.getSystemSnapshot).mock.calls.length;
+    expect(callsBeforePause).toBeGreaterThan(1);
+
+    fireEvent.keyDown(window, { code: 'KeyP', key: 'p' });
+    expect(screen.getByText(/^Paused at/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(window.electronAPI.getSystemSnapshot).toHaveBeenCalledTimes(callsBeforePause);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => {
-      expect(screen.getByText('System Monitor')).toBeInTheDocument();
+      expect(window.electronAPI.getSystemSnapshot).toHaveBeenCalledTimes(callsBeforePause + 1);
     });
+  });
 
-    expect(screen.getByText('ubuntu-box')).toBeInTheDocument();
-  expect(screen.getByText('gnome shell')).toBeInTheDocument();
-  expect(screen.getByText('User sekam')).toBeInTheDocument();
-    expect(screen.getByText('CPU core 1')).toBeInTheDocument();
-    expect(screen.getByText(/Uptime 2d 4h 12m/)).toBeInTheDocument();
-    expect(screen.getByText('History')).toBeInTheDocument();
-    expect(screen.getByText('SAMSUNG MZALQ512HBLU-00BL2')).toBeInTheDocument();
-    expect(screen.getByText('FW 5L2QFXM7 • /dev/nvme0n1p2')).toBeInTheDocument();
-    expect(screen.getByText('192.168.0.10 • fe80::1234')).toBeInTheDocument();
-    expect(screen.getByText('127.0.0.1 • ::1')).toBeInTheDocument();
-    expect(screen.getByText('Mask 255.255.255.0 • /64')).toBeInTheDocument();
-    expect(screen.getByText('Gateway 192.168.0.1')).toBeInTheDocument();
-    expect(screen.getByText(/RX 2\.0 KB\/s/)).toBeInTheDocument();
-    expect(screen.getAllByText('Terminate')[0]).toBeInTheDocument();
+  it('keeps the last data on screen when a refresh fails', async () => {
+    await renderDashboard();
+    vi.mocked(window.electronAPI.getSystemSnapshot).mockRejectedValueOnce(new Error('offline'));
+
+    fireEvent.click(screen.getByRole('radio', { name: '5s' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Can’t read metrics');
+    expect(window.electronAPI.storeSet).toHaveBeenCalledWith('refresh_interval_ms', 5000);
+    expect(getProcessNames()).toHaveLength(2);
+  });
+
+  it('applies the chosen theme through the main process', async () => {
+    await renderDashboard();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Light theme' }));
+    expect(window.electronAPI.setTheme).toHaveBeenCalledWith('light');
+    expect(screen.getByRole('radio', { name: 'Light theme' })).toBeChecked();
   });
 });

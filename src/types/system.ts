@@ -65,6 +65,8 @@ export interface KillProcessResult {
   error?: string;
 }
 
+export type ThemeSource = 'system' | 'light' | 'dark';
+
 export interface SystemSnapshot {
   hostname: string;
   platform: string;

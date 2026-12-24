@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -10,6 +10,19 @@ import Store from 'electron-store';
 const execFileAsync = promisify(execFile);
 const store = new Store();
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
+
+const THEME_KEY = 'theme';
+const THEME_SOURCES = ['system', 'light', 'dark'] as const;
+type ThemeSource = typeof THEME_SOURCES[number];
+
+function toThemeSource(value: unknown): ThemeSource {
+  return THEME_SOURCES.find((source) => source === value) ?? 'dark';
+}
+
+// Matches --gl-canvas in src/index.css so the window does not flash on startup.
+function getWindowBackground(): string {
+  return nativeTheme.shouldUseDarkColors ? '#11171a' : '#edf1f0';
+}
 
 function hasCliSwitch(name: string): boolean {
   return process.argv.some((argument) => argument === `--${name}` || argument.startsWith(`--${name}=`));
@@ -145,10 +158,10 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 1480,
     height: 940,
-    minWidth: 1180,
-    minHeight: 760,
+    minWidth: 860,
+    minHeight: 600,
     title: 'System Glancer',
-    backgroundColor: '#08110f',
+    backgroundColor: getWindowBackground(),
     icon: path.join(__dirname, '../build/icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -679,24 +692,32 @@ async function getNetworkInfo(): Promise<NetworkSnapshot[]> {
   return snapshots;
 }
 
+const PROCESS_NAME_WIDTH = 64;
+const PROCESS_LIST_MAX_BUFFER = 16 * 1024 * 1024;
+const PROCESS_LINE_PATTERN = new RegExp(
+  `^(\\d+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+([\\d.]+)\\s+([\\d.]+)\\s(.{${PROCESS_NAME_WIDTH}})\\s(.+)$`,
+);
+
 async function getProcesses(): Promise<ProcessSnapshot[]> {
   try {
-    const { stdout } = await execFileAsync('ps', [
+    const ps = execFileAsync('ps', [
       '-ww',
       '-eo',
-      'pid=,user=,state=,etime=,%cpu=,%mem=,comm=,args=',
+      // Fixed widths keep long user names whole and let names contain spaces.
+      `pid=,user:32=,state=,etime=,%cpu=,%mem=,comm:${PROCESS_NAME_WIDTH}=,args=`,
       '--sort=-%cpu',
       '--no-headers',
-    ]);
+    ], { maxBuffer: PROCESS_LIST_MAX_BUFFER });
+    const { stdout } = await ps;
 
     return stdout
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
-      .slice(0, 8)
       .map((line) => {
-        const match = line.match(/^(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\S+)\s+(.+)$/);
-        if (!match) {
+        const match = line.match(PROCESS_LINE_PATTERN);
+        // The ps call that produced this list is not worth showing in it.
+        if (!match || Number(match[1]) === ps.child.pid) {
           return null;
         }
 
@@ -707,7 +728,7 @@ async function getProcesses(): Promise<ProcessSnapshot[]> {
           elapsed: match[4],
           cpu: Number(match[5]),
           memory: Number(match[6]),
-          command: match[7],
+          command: match[7].trim(),
           commandLine: match[8],
         };
       })
@@ -835,6 +856,18 @@ ipcMain.handle('store-set', (_event, key: string, value: unknown) => {
   store.set(key, value);
 });
 
+ipcMain.handle('theme:set', (_event, value: unknown) => {
+  const theme = toThemeSource(value);
+  store.set(THEME_KEY, theme);
+  nativeTheme.themeSource = theme;
+});
+
+nativeTheme.on('updated', () => {
+  for (const win of BrowserWindow.getAllWindows()) {
+    win.setBackgroundColor(getWindowBackground());
+  }
+});
+
 function buildAppMenu(): Menu {
   const template: Electron.MenuItemConstructorOptions[] = [
     {
@@ -903,6 +936,10 @@ app.whenReady().then(() => {
     website: 'https://github.com/happy-coder-ua/system-glancer',
   });
   Menu.setApplicationMenu(buildAppMenu());
+  nativeTheme.themeSource = toThemeSource(store.get(THEME_KEY));
+  // CPU and network rates need a previous reading, so take one before the UI asks.
+  getCpuUsage();
+  void getNetworkInfo();
   createWindow();
 });
 

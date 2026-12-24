@@ -2,18 +2,17 @@ import type { ReactElement, ReactNode } from 'react';
 
 interface PanelProps {
   title: string;
-  subtitle?: string;
+  aside?: ReactNode;
+  className?: string;
   children: ReactNode;
 }
 
-export function Panel({ title, subtitle, children }: PanelProps): ReactElement {
+export function Panel({ title, aside, className = '', children }: PanelProps): ReactElement {
   return (
-    <section className="rounded-[14px] border border-[var(--gl-border-soft)] bg-[var(--gl-panel)] p-4">
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-[0.24em] text-[var(--gl-accent-soft)]">{title}</h2>
-          {subtitle ? <p className="mt-1 text-sm text-[var(--gl-text-muted)]">{subtitle}</p> : null}
-        </div>
+    <section aria-label={title} className={`rounded-xl border border-line bg-panel px-4 py-2.5 ${className}`}>
+      <div className="mb-1.5 flex min-h-5 items-baseline justify-between gap-4">
+        <h2 className="shrink-0 font-semibold text-ink">{title}</h2>
+        {aside ? <div className="min-w-0 truncate text-xs text-ink-dim">{aside}</div> : null}
       </div>
       {children}
     </section>

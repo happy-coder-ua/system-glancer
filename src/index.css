@@ -1,50 +1,111 @@
 @import 'tailwindcss';
 
+/* Light palette by default; the dark palette follows prefers-color-scheme,
+   which Electron drives through nativeTheme.themeSource. */
 :root {
-  color-scheme: dark;
-  font-family: 'JetBrains Mono', 'Fira Code', 'IBM Plex Sans', sans-serif;
-  --gl-bg: #2f363a;
-  --gl-bg-elevated: #363f43;
-  --gl-panel: #394247;
-  --gl-panel-soft: #3d474c;
-  --gl-border: #58656e;
-  --gl-border-soft: #4e5b64;
-  --gl-text: #d8dddf;
-  --gl-text-muted: #a0aaae;
-  --gl-text-dim: #7f8a90;
-  --gl-accent: #34d399;
-  --gl-accent-soft: #6ee7b7;
-  --gl-cpu: #32d296;
-  --gl-memory: #3b82f6;
-  --gl-load: #84cc16;
-  --gl-warning: #f4c542;
-  --gl-danger: #f87171;
-  --gl-info: #22c55e;
-  background: var(--gl-bg);
+  color-scheme: light;
+  --gl-canvas: #edf1f0;
+  --gl-panel: #ffffff;
+  --gl-raised: #e8edec;
+  --gl-line: #dbe2e1;
+  --gl-ink: #17201f;
+  --gl-ink-muted: #475655;
+  --gl-ink-dim: #61706f;
+  --gl-cpu: #0f8f62;
+  --gl-memory: #2f6fe0;
+  --gl-download: #6a4ce2;
+  --gl-upload: #d1568a;
+  --gl-warning: #c98500;
+  --gl-warning-ink: #855600;
+  --gl-critical: #cf3334;
+  --gl-critical-ink: #b52223;
+  --gl-shadow: 0 12px 32px rgb(23 32 31 / 0.18);
 }
 
-html,
-body,
-#root {
-  min-height: 100%;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --gl-canvas: #11171a;
+    --gl-panel: #1a2123;
+    --gl-raised: #263033;
+    --gl-line: #2a3437;
+    --gl-ink: #e6eceb;
+    --gl-ink-muted: #a8b5b5;
+    --gl-ink-dim: #839192;
+    --gl-cpu: #22b07d;
+    --gl-memory: #4a8df0;
+    --gl-download: #9d86f0;
+    --gl-upload: #e0709a;
+    --gl-warning: #eeb02b;
+    --gl-warning-ink: #f3c04f;
+    --gl-critical: #ee5c5c;
+    --gl-critical-ink: #ff8583;
+    --gl-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  }
 }
 
-body {
-  margin: 0;
-  background: linear-gradient(180deg, #363f43 0%, #2f363a 18%, #2c3337 100%);
-  color: var(--gl-text);
+@theme inline {
+  --font-sans: 'Ubuntu Sans Variable', 'Ubuntu Sans', Ubuntu, system-ui, sans-serif;
+  --font-mono: 'Ubuntu Sans Mono Variable', 'Ubuntu Sans Mono', 'Ubuntu Mono', monospace;
+  --color-canvas: var(--gl-canvas);
+  --color-panel: var(--gl-panel);
+  --color-raised: var(--gl-raised);
+  --color-line: var(--gl-line);
+  --color-ink: var(--gl-ink);
+  --color-ink-muted: var(--gl-ink-muted);
+  --color-ink-dim: var(--gl-ink-dim);
+  --color-cpu: var(--gl-cpu);
+  --color-memory: var(--gl-memory);
+  --color-download: var(--gl-download);
+  --color-upload: var(--gl-upload);
+  --color-warning: var(--gl-warning);
+  --color-warning-ink: var(--gl-warning-ink);
+  --color-critical: var(--gl-critical);
+  --color-critical-ink: var(--gl-critical-ink);
+  --shadow-overlay: var(--gl-shadow);
 }
 
-* {
-  box-sizing: border-box;
-}
+@layer base {
+  body {
+    background: var(--gl-canvas);
+    color: var(--gl-ink);
+    font-size: 13px;
+    line-height: 1.45;
+  }
 
-button,
-select,
-input {
-  font: inherit;
-}
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 
-::selection {
-  background: rgba(52, 211, 153, 0.28);
+  :focus-visible {
+    outline: 2px solid var(--gl-memory);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--gl-ink) 22%, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--gl-ink) 38%, transparent);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--gl-cpu) 30%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
 }
