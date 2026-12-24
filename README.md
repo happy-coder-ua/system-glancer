@@ -36,6 +36,7 @@ sudo snap connect system-glancer:network-observe
 - React 19 + TypeScript 6
 - Vite 8
 - Tailwind CSS 4
+- Ubuntu Sans fonts, bundled via Fontsource
 - Vitest + React Testing Library
 - electron-store
 
@@ -48,13 +49,24 @@ sudo snap connect system-glancer:network-observe
 
 ## Features
 
-- Live CPU, memory, swap, and load averages
-- Disk usage overview for mounted physical devices with vendor and model labels
+- One-screen dashboard: only the process table and the side column scroll
+- Live CPU, per-core, memory, swap, and load averages
+- History charts for CPU, memory, and network, with a readout on hover
+- Disk usage overview for mounted physical devices with free space, read and write speed, and model labels
 - Network summary for physical interfaces and localhost with merged IPv4 and IPv6 addresses, subnet masks, and gateways
-- Top processes by CPU usage
-- Sensor temperature readings via sysfs (`/sys/class/hwmon/`) in a two-column dashboard grid
+- Searchable, sortable table of all processes with their current CPU load, and a confirmation step before terminating one
+- Warnings when a disk, memory, or a temperature sensor gets close to its limit
+- Sensor temperature readings via sysfs (`/sys/class/hwmon/`)
 - Custom application menu with File, Edit, View, Window, Help (GitHub link + About panel)
-- Stored refresh interval preference via electron-store
+- Dark, light, and system themes
+- English and Ukrainian interface that follows the desktop language until you pick one
+- Refresh interval, theme, and language preferences stored via electron-store
+
+## Keyboard Shortcuts
+
+- `/` or `Ctrl+F` — search processes
+- `Esc` — clear the search or close a dialog
+- `P` — pause or resume updates
 
 ## Snap Notes
 
@@ -71,6 +83,7 @@ Follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). Versio
 
 - The app is optimized for Ubuntu and gracefully degrades when optional tools like `sensors` are not installed.
 - Process and disk metrics are collected in the main process and exposed via IPC.
+- Process CPU load comes from `/proc/<pid>/stat` and disk speed from `/proc/diskstats`; the snap reads both through `system-observe`.
 - Linux development startup uses `vite-plugin-electron` `onstart()` to inject `--ozone-platform=x11` before Electron starts.
 - Linux package builds wrap the Electron binary during packaging and inject `--ozone-platform=x11` before Chromium initializes.
 - Snap uses its own launcher wrapper for the same X11 fallback because the snap runtime command chain is separate from `electron-builder` packaging.

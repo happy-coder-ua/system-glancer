@@ -5,4 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   killProcess: (pid: number) => ipcRenderer.invoke('system:kill-process', pid),
   storeGet: (key: string) => ipcRenderer.invoke('store-get', key),
   storeSet: (key: string, value: unknown) => ipcRenderer.invoke('store-set', key, value),
+  setTheme: (theme: string) => ipcRenderer.invoke('theme:set', theme),
+  getLanguage: () => ipcRenderer.invoke('language:get'),
+  setLanguage: (language: string) => ipcRenderer.invoke('language:set', language),
 });

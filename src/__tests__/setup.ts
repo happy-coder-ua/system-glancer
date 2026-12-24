@@ -28,7 +28,7 @@ const snapshot: SystemSnapshot = {
     one: 0.22,
     five: 0.44,
     fifteen: 0.51,
-    uptime: '2d 4h 12m',
+    uptime: 187_920,
   },
   disks: [
     {
@@ -39,6 +39,8 @@ const snapshot: SystemSnapshot = {
       used: 20,
       total: 100,
       usage: 0.2,
+      readBytesPerSecond: 3 * 1024 * 1024,
+      writeBytesPerSecond: 0,
     },
   ],
   networks: [
@@ -70,9 +72,20 @@ const snapshot: SystemSnapshot = {
       cpu: 3.2,
       memory: 2.1,
     },
+    {
+      pid: 2002,
+      user: 'root',
+      state: 'S',
+      elapsed: '1-02:00:00',
+      command: 'postgres',
+      commandLine: 'postgres: 16/main: checkpointer',
+      cpu: 0.4,
+      memory: 5.6,
+    },
   ],
   sensors: [
     { name: 'Core 0', value: '+42.0°C' },
+    { name: 'Composite', value: '+83.9°C  (high = +82.8°C, crit = +84.8°C)' },
   ],
   timestamp: 1,
 };
@@ -83,6 +96,17 @@ Object.defineProperty(window, 'electronAPI', {
     killProcess: vi.fn().mockResolvedValue({ ok: true }),
     storeGet: vi.fn().mockResolvedValue(2000),
     storeSet: vi.fn().mockResolvedValue(undefined),
+    setTheme: vi.fn().mockResolvedValue(undefined),
+    getLanguage: vi.fn().mockResolvedValue('en'),
+    setLanguage: vi.fn().mockResolvedValue(undefined),
   },
   writable: true,
 });
+
+// jsdom does not implement modal dialogs.
+HTMLDialogElement.prototype.showModal = function showModal() {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function close() {
+  this.open = false;
+};
