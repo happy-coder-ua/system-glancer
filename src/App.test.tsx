@@ -36,6 +36,7 @@ describe('App', () => {
     expect(within(getPanel('CPU')).getAllByRole('meter')).toHaveLength(4);
     expect(within(getPanel('Memory')).getByText('Swap 512 MB of 4.0 GB')).toBeInTheDocument();
     expect(within(getPanel('Disks')).getByText('SAMSUNG MZALQ512HBLU-00BL2')).toBeInTheDocument();
+    expect(getPanel('Disks')).toHaveTextContent('Read 3.0 MB/sWrite 0 B/s');
 
     const interfaces = within(getPanel('Interfaces'));
     expect(interfaces.getByRole('button', { name: '192.168.0.10' })).toBeInTheDocument();
@@ -118,10 +119,45 @@ describe('App', () => {
     await renderDashboard();
     vi.mocked(window.electronAPI.getSystemSnapshot).mockRejectedValueOnce(new Error('offline'));
 
-    fireEvent.click(screen.getByRole('radio', { name: '5s' }));
+    fireEvent.click(screen.getByRole('radio', { name: '5 s' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Can’t read metrics');
     expect(window.electronAPI.storeSet).toHaveBeenCalledWith('refresh_interval_ms', 5000);
     expect(getProcessNames()).toHaveLength(2);
+  });
+
+  it('hides disk speeds when the kernel reports none', async () => {
+    const snapshot = await window.electronAPI.getSystemSnapshot();
+    vi.mocked(window.electronAPI.getSystemSnapshot).mockResolvedValueOnce({
+      ...snapshot,
+      disks: snapshot.disks.map((disk) => ({ ...disk, readBytesPerSecond: null, writeBytesPerSecond: null })),
+    });
+    await renderDashboard();
+
+    expect(getPanel('Disks')).not.toHaveTextContent('Read');
+  });
+
+  it('switches the whole interface to Ukrainian', async () => {
+    const user = userEvent.setup();
+    await renderDashboard();
+
+    await user.click(screen.getByRole('radio', { name: 'УКР' }));
+    expect(window.electronAPI.setLanguage).toHaveBeenCalledWith('uk');
+    expect(document.documentElement.lang).toBe('uk');
+    expect(screen.getByText(/працює 2 д 4 год 12 хв/)).toBeInTheDocument();
+    expect(within(getPanel('Процесор')).getByText('4 ядра')).toBeInTheDocument();
+    expect(getPanel('Диски')).toHaveTextContent('Читання 3,0 МБ/сЗапис 0 Б/с');
+    expect(within(getPanel('Процеси')).getByText('3,2%')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Завершити postgres (PID 2002)' }));
+    expect(screen.getByRole('dialog', { name: 'Завершити postgres?' })).toBeInTheDocument();
+  });
+
+  it('starts in the language chosen by the main process', async () => {
+    vi.mocked(window.electronAPI.getLanguage).mockResolvedValueOnce('uk');
+    await renderDashboard();
+
+    expect(screen.getByRole('radio', { name: 'УКР' })).toBeChecked();
+    expect(getPanel('Пам’ять')).toBeInTheDocument();
   });
 
   it('applies the chosen theme through the main process', async () => {

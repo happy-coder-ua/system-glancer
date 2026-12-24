@@ -22,7 +22,8 @@ export interface LoadSnapshot {
   one: number;
   five: number;
   fifteen: number;
-  uptime: string;
+  /** Seconds since boot. */
+  uptime: number;
 }
 
 export interface DiskSnapshot {
@@ -33,6 +34,9 @@ export interface DiskSnapshot {
   used: number;
   total: number;
   usage: number;
+  /** Null when the kernel reports no counters for the device. */
+  readBytesPerSecond: number | null;
+  writeBytesPerSecond: number | null;
 }
 
 export interface NetworkSnapshot {
@@ -51,7 +55,9 @@ export interface ProcessSnapshot {
   elapsed: string;
   command: string;
   commandLine: string;
+  /** Percent of one core since the previous snapshot; exceeds 100 when several cores are used. */
   cpu: number;
+  /** Percent of all RAM. */
   memory: number;
 }
 
@@ -64,6 +70,8 @@ export interface KillProcessResult {
   ok: boolean;
   error?: string;
 }
+
+export type Language = 'en' | 'uk';
 
 export type ThemeSource = 'system' | 'light' | 'dark';
 

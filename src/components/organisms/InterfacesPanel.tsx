@@ -3,7 +3,7 @@ import { Icon } from '@/components/atoms/Icon';
 import { Panel } from '@/components/atoms/Panel';
 import { CopyButton } from '@/components/molecules/CopyButton';
 import { EmptyState } from '@/components/molecules/EmptyState';
-import { formatRatePerSecond } from '@/services/format';
+import { useI18n } from '@/i18n/I18nProvider';
 import type { NetworkSnapshot } from '@/types/system';
 
 interface InterfacesPanelProps {
@@ -11,15 +11,17 @@ interface InterfacesPanelProps {
 }
 
 export function InterfacesPanel({ networks }: InterfacesPanelProps): ReactElement {
+  const { t, format } = useI18n();
+
   return (
-    <Panel title="Interfaces">
+    <Panel title={t.interfaces.title}>
       {networks.length > 0 ? (
         <ul className="divide-y divide-line">
           {networks.map((network) => {
             const [primaryAddress, ...otherAddresses] = network.addresses;
             const routing = [
-              network.subnetMasks.length > 0 ? `Mask ${network.subnetMasks.join(', ')}` : null,
-              network.gateways.length > 0 ? `Gateway ${network.gateways.join(', ')}` : null,
+              network.subnetMasks.length > 0 ? `${t.interfaces.mask} ${network.subnetMasks.join(', ')}` : null,
+              network.gateways.length > 0 ? `${t.interfaces.gateway} ${network.gateways.join(', ')}` : null,
             ].filter(Boolean).join(' · ');
 
             return (
@@ -30,13 +32,13 @@ export function InterfacesPanel({ networks }: InterfacesPanelProps): ReactElemen
                   <span className="ml-auto flex gap-2.5 tabular-nums">
                     <span className="inline-flex items-center gap-0.5">
                       <Icon name="down" className="size-3 text-download" />
-                      <span className="sr-only">Download</span>
-                      {formatRatePerSecond(network.rxBytesPerSecond)}
+                      <span className="sr-only">{t.network.download}</span>
+                      {format.ratePerSecond(network.rxBytesPerSecond)}
                     </span>
                     <span className="inline-flex items-center gap-0.5">
                       <Icon name="up" className="size-3 text-upload" />
-                      <span className="sr-only">Upload</span>
-                      {formatRatePerSecond(network.txBytesPerSecond)}
+                      <span className="sr-only">{t.network.upload}</span>
+                      {format.ratePerSecond(network.txBytesPerSecond)}
                     </span>
                   </span>
                 </div>
@@ -48,7 +50,7 @@ export function InterfacesPanel({ networks }: InterfacesPanelProps): ReactElemen
             );
           })}
         </ul>
-      ) : <EmptyState message="No network interfaces found." snapInterface="network-observe" />}
+      ) : <EmptyState message={t.interfaces.empty} snapInterface="network-observe" />}
     </Panel>
   );
 }

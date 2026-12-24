@@ -3,7 +3,7 @@ import { LevelValue } from '@/components/atoms/LevelValue';
 import { Panel } from '@/components/atoms/Panel';
 import { HistoryChart } from '@/components/molecules/HistoryChart';
 import type { HistorySample } from '@/hooks/useSystemMonitor';
-import { formatBytes, formatPercent } from '@/services/format';
+import { useI18n } from '@/i18n/I18nProvider';
 import { getUsageLevel } from '@/services/level';
 import type { MemorySnapshot } from '@/types/system';
 
@@ -14,28 +14,31 @@ interface MemoryPanelProps {
 }
 
 export function MemoryPanel({ memory, history, windowMs }: MemoryPanelProps): ReactElement {
+  const { t, format } = useI18n();
   const usage = memory.total > 0 ? memory.used / memory.total : 0;
 
   return (
     <Panel
-      title="Memory"
-      aside={memory.swapTotal > 0 ? `Swap ${formatBytes(memory.swapUsed)} of ${formatBytes(memory.swapTotal)}` : 'No swap'}
+      title={t.memory.title}
+      aside={memory.swapTotal > 0
+        ? `${t.memory.swap} ${format.bytes(memory.swapUsed)} ${t.ofTotal(format.bytes(memory.swapTotal))}`
+        : t.memory.noSwap}
     >
       <div className="mb-2.5 flex items-baseline justify-between gap-4">
         <span className="text-4xl leading-none">
-          <LevelValue value={formatPercent(usage)} level={getUsageLevel(usage)} />
+          <LevelValue value={format.percent(usage)} level={getUsageLevel(usage)} />
         </span>
         <span className="text-xs text-ink-dim">
-          <span className="text-ink-muted">{formatBytes(memory.used)}</span> of {formatBytes(memory.total)}
+          <span className="text-ink-muted">{format.bytes(memory.used)}</span> {t.ofTotal(format.bytes(memory.total))}
         </span>
       </div>
       <HistoryChart
-        label="Memory usage"
+        label={t.memory.history}
         times={history.map(({ time }) => time)}
-        series={[{ label: 'Memory', tone: 'memory', values: history.map((sample) => sample.memory) }]}
+        series={[{ label: t.memory.title, tone: 'memory', values: history.map((sample) => sample.memory) }]}
         windowMs={windowMs}
         max={1}
-        formatValue={formatPercent}
+        formatValue={format.percent}
       />
     </Panel>
   );

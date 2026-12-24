@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -6,6 +6,9 @@ import { existsSync } from 'node:fs';
 import { access, readFile, readdir, statfs } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import Store from 'electron-store';
+import { buildAppMenu } from './menu';
+import type { Language } from './menu';
+import { createRateMeter, parseDiskStats, parseProcessStat, ticksToCpuPercent } from './rates';
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
@@ -17,6 +20,18 @@ type ThemeSource = typeof THEME_SOURCES[number];
 
 function toThemeSource(value: unknown): ThemeSource {
   return THEME_SOURCES.find((source) => source === value) ?? 'dark';
+}
+
+const LANGUAGE_KEY = 'language';
+
+/** Follows the desktop language until the user picks one. */
+function getLanguage(): Language {
+  const stored = store.get(LANGUAGE_KEY);
+  if (stored === 'en' || stored === 'uk') {
+    return stored;
+  }
+
+  return app.getLocale().startsWith('uk') ? 'uk' : 'en';
 }
 
 // Matches --gl-canvas in src/index.css so the window does not flash on startup.
@@ -87,10 +102,13 @@ interface DiskSnapshot {
   used: number;
   total: number;
   usage: number;
+  readBytesPerSecond: number | null;
+  writeBytesPerSecond: number | null;
 }
 
 interface BlockDeviceSnapshot {
   name?: string;
+  kname?: string;
   path?: string;
   type?: string;
   mountpoints?: Array<string | null> | string | null;
@@ -103,6 +121,8 @@ interface BlockDeviceSnapshot {
 
 interface MountedDeviceCandidate {
   device: string;
+  /** Name used in /proc/diskstats; differs from the path for LVM and LUKS volumes. */
+  kernelName: string;
   deviceLabel: string;
   deviceDetails?: string;
   mount: string;
@@ -434,6 +454,7 @@ function collectMountedPhysicalMounts(
     const mounts = hasPhysicalBacking && type !== 'loop' && type !== 'rom' && type !== 'zram'
       ? normalizeMountPoints(device.mountpoints).map((mount) => ({
         device: device.path ?? device.name ?? mount,
+        kernelName: device.kname ?? device.name ?? '',
         deviceLabel: formatDeviceLabel(sourceDisk ?? device),
         deviceDetails: formatDeviceDetails(sourceDisk ?? device),
         mount,
@@ -445,9 +466,32 @@ function collectMountedPhysicalMounts(
   });
 }
 
+const measureDiskReads = createRateMeter();
+const measureDiskWrites = createRateMeter();
+
+async function getDiskRates(): Promise<{ reads: Map<string, number>; writes: Map<string, number> }> {
+  try {
+    const counters = [...parseDiskStats(await readFile('/proc/diskstats', 'utf-8'))];
+    const now = performance.now();
+    return {
+      reads: measureDiskReads(new Map(counters.map(([name, { readBytes }]) => [name, readBytes])), now),
+      writes: measureDiskWrites(new Map(counters.map(([name, { writtenBytes }]) => [name, writtenBytes])), now),
+    };
+  } catch {
+    return { reads: new Map(), writes: new Map() };
+  }
+}
+
 async function getDiskUsageFromMounts(mounts: MountedDeviceCandidate[]): Promise<DiskSnapshot[]> {
   const seenMounts = new Set<string>();
-  const disks = await Promise.all(mounts.map(async ({ device, deviceLabel, deviceDetails, mount }) => {
+  const { reads, writes } = await getDiskRates();
+  const disks = await Promise.all(mounts.map(async ({
+    device,
+    kernelName,
+    deviceLabel,
+    deviceDetails,
+    mount,
+  }): Promise<DiskSnapshot | null> => {
     if (seenMounts.has(mount)) {
       return null;
     }
@@ -473,6 +517,8 @@ async function getDiskUsageFromMounts(mounts: MountedDeviceCandidate[]): Promise
         used,
         total,
         usage: used / total,
+        readBytesPerSecond: reads.get(kernelName) ?? null,
+        writeBytesPerSecond: writes.get(kernelName) ?? null,
       };
     } catch {
       return null;
@@ -486,7 +532,7 @@ async function getDiskUsageFromMounts(mounts: MountedDeviceCandidate[]): Promise
 
 async function getPhysicalDiskInfo(): Promise<DiskSnapshot[]> {
   try {
-    const { stdout } = await execFileAsync('lsblk', ['-J', '-o', 'NAME,PATH,TYPE,MOUNTPOINTS,VENDOR,MODEL,SERIAL,REV']);
+    const { stdout } = await execFileAsync('lsblk', ['-J', '-o', 'NAME,KNAME,PATH,TYPE,MOUNTPOINTS,VENDOR,MODEL,SERIAL,REV']);
     const parsed = JSON.parse(stdout) as { blockdevices?: BlockDeviceSnapshot[] };
     const physicalMounts = selectPrimaryMounts(collectMountedPhysicalMounts(parsed.blockdevices ?? []));
 
@@ -556,6 +602,7 @@ async function getDiskInfoFromProcMounts(): Promise<DiskSnapshot[]> {
     })
     .map((parts) => ({
       device: parts[0] ?? '',
+      kernelName: path.basename(parts[0] ?? ''),
       deviceLabel: parts[0] ?? '',
       deviceDetails: undefined,
       mount: parts[1] ?? '/',
@@ -695,8 +742,25 @@ async function getNetworkInfo(): Promise<NetworkSnapshot[]> {
 const PROCESS_NAME_WIDTH = 64;
 const PROCESS_LIST_MAX_BUFFER = 16 * 1024 * 1024;
 const PROCESS_LINE_PATTERN = new RegExp(
-  `^(\\d+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+([\\d.]+)\\s+([\\d.]+)\\s(.{${PROCESS_NAME_WIDTH}})\\s(.+)$`,
+  `^(\\d+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+([\\d.]+)\\s(.{${PROCESS_NAME_WIDTH}})\\s(.+)$`,
 );
+
+const measureProcessTicks = createRateMeter();
+
+/**
+ * Reads how busy each process was since the previous call.
+ * The %CPU column of ps is an average over the whole life of a process instead.
+ */
+async function getProcessCpuPercents(pids: number[]): Promise<Map<number, number>> {
+  const readings = await Promise.all(pids.map(async (pid) => {
+    const cpuTime = parseProcessStat(await readFile(`/proc/${pid}/stat`, 'utf-8').catch(() => ''));
+    return cpuTime ? { pid, key: `${pid}:${cpuTime.startTime}`, ticks: cpuTime.ticks } : null;
+  }));
+  const known = readings.filter((reading) => reading !== null);
+  const rates = measureProcessTicks(new Map(known.map(({ key, ticks }) => [key, ticks])), performance.now());
+
+  return new Map(known.map(({ pid, key }) => [pid, ticksToCpuPercent(rates.get(key) ?? 0)]));
+}
 
 async function getProcesses(): Promise<ProcessSnapshot[]> {
   try {
@@ -704,13 +768,12 @@ async function getProcesses(): Promise<ProcessSnapshot[]> {
       '-ww',
       '-eo',
       // Fixed widths keep long user names whole and let names contain spaces.
-      `pid=,user:32=,state=,etime=,%cpu=,%mem=,comm:${PROCESS_NAME_WIDTH}=,args=`,
-      '--sort=-%cpu',
+      `pid=,user:32=,state=,etime=,%mem=,comm:${PROCESS_NAME_WIDTH}=,args=`,
       '--no-headers',
     ], { maxBuffer: PROCESS_LIST_MAX_BUFFER });
     const { stdout } = await ps;
 
-    return stdout
+    const processes = stdout
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
@@ -726,13 +789,15 @@ async function getProcesses(): Promise<ProcessSnapshot[]> {
           user: match[2],
           state: match[3],
           elapsed: match[4],
-          cpu: Number(match[5]),
-          memory: Number(match[6]),
-          command: match[7].trim(),
-          commandLine: match[8],
+          memory: Number(match[5]),
+          command: match[6].trim(),
+          commandLine: match[7],
         };
       })
-      .filter((process): process is ProcessSnapshot => process !== null);
+      .filter((process) => process !== null);
+    const cpuPercents = await getProcessCpuPercents(processes.map(({ pid }) => pid));
+
+    return processes.map((process) => ({ ...process, cpu: cpuPercents.get(process.pid) ?? 0 }));
   } catch {
     return [];
   }
@@ -779,22 +844,6 @@ async function getSensors(): Promise<SensorSnapshot[]> {
   }
 }
 
-function formatUptime(totalSeconds: number): string {
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-
-  const parts: string[] = [];
-  if (days > 0) {
-    parts.push(`${days}d`);
-  }
-  if (hours > 0 || days > 0) {
-    parts.push(`${hours}h`);
-  }
-  parts.push(`${minutes}m`);
-  return parts.join(' ');
-}
-
 async function getSystemSnapshot() {
   const memoryTotal = os.totalmem();
   const memoryFree = os.freemem();
@@ -822,7 +871,7 @@ async function getSystemSnapshot() {
       one: os.loadavg()[0],
       five: os.loadavg()[1],
       fifteen: os.loadavg()[2],
-      uptime: formatUptime(os.uptime()),
+      uptime: os.uptime(),
     },
     disks: diskUsage,
     networks,
@@ -862,71 +911,18 @@ ipcMain.handle('theme:set', (_event, value: unknown) => {
   nativeTheme.themeSource = theme;
 });
 
+ipcMain.handle('language:get', () => getLanguage());
+
+ipcMain.handle('language:set', (_event, value: unknown) => {
+  store.set(LANGUAGE_KEY, value === 'uk' ? 'uk' : 'en');
+  Menu.setApplicationMenu(buildAppMenu(getLanguage()));
+});
+
 nativeTheme.on('updated', () => {
   for (const win of BrowserWindow.getAllWindows()) {
     win.setBackgroundColor(getWindowBackground());
   }
 });
-
-function buildAppMenu(): Menu {
-  const template: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: 'File',
-      submenu: [
-        { role: 'quit' },
-      ],
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    {
-      label: 'View',
-      submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
-        { role: 'resetZoom' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' },
-      ],
-    },
-    {
-      label: 'Window',
-      submenu: [
-        { role: 'minimize' },
-        { role: 'close' },
-      ],
-    },
-    {
-      label: 'Help',
-      submenu: [
-        {
-          label: 'GitHub Repository',
-          click: () => { shell.openExternal('https://github.com/happy-coder-ua/system-glancer'); },
-        },
-        { type: 'separator' },
-        {
-          label: 'About System Glancer',
-          click: () => { app.showAboutPanel(); },
-        },
-      ],
-    },
-  ];
-
-  return Menu.buildFromTemplate(template);
-}
 
 app.whenReady().then(() => {
   app.setAboutPanelOptions({
@@ -935,11 +931,13 @@ app.whenReady().then(() => {
     authors: ['Serhii Kaminskyi'],
     website: 'https://github.com/happy-coder-ua/system-glancer',
   });
-  Menu.setApplicationMenu(buildAppMenu());
+  Menu.setApplicationMenu(buildAppMenu(getLanguage()));
   nativeTheme.themeSource = toThemeSource(store.get(THEME_KEY));
-  // CPU and network rates need a previous reading, so take one before the UI asks.
+  // Rates need a previous reading, so take one before the UI asks.
   getCpuUsage();
   void getNetworkInfo();
+  void getDiskRates();
+  void getProcesses();
   createWindow();
 });
 

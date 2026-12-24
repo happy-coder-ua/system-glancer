@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { formatPercent } from '@/services/format';
+import { useI18n } from '@/i18n/I18nProvider';
 import type { CpuCoreUsage } from '@/types/system';
 
 const MAX_LABELED_CORES = 16;
@@ -15,6 +15,7 @@ function findBusiestCore(cores: CpuCoreUsage[]): number {
 }
 
 export function CoreBars({ cores }: CoreBarsProps): ReactElement | null {
+  const { t, format } = useI18n();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   if (cores.length === 0) {
@@ -27,10 +28,10 @@ export function CoreBars({ cores }: CoreBarsProps): ReactElement | null {
   return (
     <div className="@container flex h-full min-w-0 flex-col">
       <div className="flex items-baseline justify-between gap-3 text-xs text-ink-dim">
-        <span>{cores.length} cores</span>
+        <span>{cores.length} {t.cpu.cores[format.pluralForm(cores.length)]}</span>
         <span className="tabular-nums">
-          {activeIndex === null ? 'Busiest: core' : 'Core'} {shownIndex + 1}{' '}
-          <span className="font-semibold text-ink">{formatPercent(cores[shownIndex].usage)}</span>
+          {activeIndex === null ? t.cpu.busiestCore(shownIndex + 1) : t.cpu.core(shownIndex + 1)}{' '}
+          <span className="font-semibold text-ink">{format.percent(cores[shownIndex].usage)}</span>
         </span>
       </div>
       <div className="mt-2 flex min-h-16 flex-1" onPointerLeave={() => setHoveredIndex(null)}>
@@ -38,7 +39,7 @@ export function CoreBars({ cores }: CoreBarsProps): ReactElement | null {
           <div
             key={core.label}
             role="meter"
-            aria-label={core.label}
+            aria-label={t.cpu.core(index + 1)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(core.usage * 100)}

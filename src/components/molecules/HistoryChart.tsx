@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PointerEvent, ReactElement } from 'react';
+import { useI18n } from '@/i18n/I18nProvider';
 import { CHART_HEIGHT, CHART_WIDTH, buildAreaPath, buildStepPath, findSampleAt, scaleX } from '@/services/chart';
-import { formatDuration, formatTimestamp } from '@/services/format';
 
 export interface ChartSeries {
   label: string;
@@ -26,6 +26,7 @@ const TONE_CLASSES: Record<ChartSeries['tone'], string> = {
 };
 
 export function HistoryChart({ label, times, series, windowMs, max, formatValue }: HistoryChartProps): ReactElement {
+  const { t, format } = useI18n();
   // Kept as a share of the width so the readout tracks the pointer while data scrolls.
   const [pointerRatio, setPointerRatio] = useState<number | null>(null);
 
@@ -44,8 +45,8 @@ export function HistoryChart({ label, times, series, windowMs, max, formatValue 
     .map(({ label: name, values }) => {
       const recent = values.slice(1);
       return recent.length > 0
-        ? `${name} now ${formatValue(recent[recent.length - 1])}, peak ${formatValue(Math.max(...recent))}`
-        : `${name}: collecting data`;
+        ? t.chart.summary(name, formatValue(recent[recent.length - 1]), formatValue(Math.max(...recent)))
+        : t.chart.collecting(name);
     })
     .join('; ');
 
@@ -54,7 +55,7 @@ export function HistoryChart({ label, times, series, windowMs, max, formatValue 
       <div className="relative h-18" onPointerMove={onPointerMove} onPointerLeave={() => setPointerRatio(null)}>
         <svg
           role="img"
-          aria-label={`${label}, last ${formatDuration(windowMs)}. ${summary}`}
+          aria-label={`${t.chart.last(label, format.duration(windowMs))} ${summary}`}
           viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
           preserveAspectRatio="none"
           className="block size-full"
@@ -89,7 +90,7 @@ export function HistoryChart({ label, times, series, windowMs, max, formatValue 
               ? { right: `${100 - (hoveredRight / CHART_WIDTH) * 100}%` }
               : { left: `${(hoveredLeft / CHART_WIDTH) * 100}%` }}
           >
-            <div className="text-ink-dim tabular-nums">{formatTimestamp(times[hoveredIndex])}</div>
+            <div className="text-ink-dim tabular-nums">{format.time(times[hoveredIndex])}</div>
             {series.map(({ label: name, tone, values }) => (
               <div key={name} className="flex items-center gap-2">
                 <span aria-hidden="true" className={`h-0.5 w-3 rounded-full bg-current ${TONE_CLASSES[tone]}`} />
@@ -101,9 +102,9 @@ export function HistoryChart({ label, times, series, windowMs, max, formatValue 
         ) : null}
       </div>
       <div className="mt-1 flex justify-between text-[11px] leading-4 text-ink-dim tabular-nums">
-        <span>{formatDuration(windowMs)} ago</span>
-        <span>scale 0–{formatValue(max)}</span>
-        <span>now</span>
+        <span>{t.chart.ago(format.duration(windowMs))}</span>
+        <span>{t.chart.scale(formatValue(max))}</span>
+        <span>{t.chart.now}</span>
       </div>
     </div>
   );

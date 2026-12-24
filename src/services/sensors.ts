@@ -1,3 +1,4 @@
+import type { Messages } from '@/i18n/messages';
 import { getLevel } from '@/services/level';
 import type { Level } from '@/services/level';
 import type { SensorSnapshot } from '@/types/system';
@@ -6,7 +7,6 @@ const DEFAULT_CRITICAL_TEMPERATURE = 95;
 const WARNING_MARGIN = 15;
 
 export interface SensorReading {
-  name: string;
   /** Null when the raw value holds no number; `raw` is shown instead. */
   temperature: number | null;
   raw: string;
@@ -28,26 +28,26 @@ function parseTemperature(value: string): number | null {
   return match ? Number(match[0]) : null;
 }
 
-export function formatSensorName(name: string): string {
+export function formatSensorName(name: string, messages: Messages['sensors']): string {
   const trimmed = name.trim();
 
   const coreMatch = trimmed.match(/^Core\s+(\d+)$/i);
   if (coreMatch) {
-    return `CPU core ${Number(coreMatch[1]) + 1}`;
+    return messages.cpuCore(Number(coreMatch[1]) + 1);
   }
 
   const sensorMatch = trimmed.match(/^Sensor\s+(\d+)$/i);
   if (sensorMatch) {
-    return `Sensor ${sensorMatch[1]}`;
+    return messages.sensor(sensorMatch[1]);
   }
 
   if (/^Package\s+id\s+\d+$/i.test(trimmed)) {
-    return 'CPU package';
+    return messages.cpuPackage;
   }
 
   // The Linux NVMe driver labels the overall drive temperature "Composite".
   if (/^Composite$/i.test(trimmed)) {
-    return 'NVMe drive';
+    return messages.nvmeDrive;
   }
 
   return trimmed.replace(/_/g, ' ').replace(/\s+/g, ' ');
@@ -60,7 +60,6 @@ export function readSensor(sensor: SensorSnapshot): SensorReading {
   const warningAt = high !== null && high < criticalAt ? high : criticalAt - WARNING_MARGIN;
 
   return {
-    name: formatSensorName(sensor.name),
     temperature,
     raw: sensor.value,
     warningAt,

@@ -11,6 +11,7 @@ import { TerminateDialog } from '@/components/organisms/TerminateDialog';
 import { TopBar } from '@/components/organisms/TopBar';
 import { CHART_SAMPLES, useSystemMonitor } from '@/hooks/useSystemMonitor';
 import { useTheme } from '@/hooks/useTheme';
+import { I18nProvider, useI18n } from '@/i18n/I18nProvider';
 import { describeTerminateError, getProcessName } from '@/services/processes';
 import type { ProcessSnapshot } from '@/types/system';
 
@@ -25,7 +26,8 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && target.type === 'text';
 }
 
-export function App(): ReactElement {
+function Dashboard(): ReactElement {
+  const { t } = useI18n();
   const monitor = useSystemMonitor();
   const [theme, changeTheme] = useTheme();
   const [processToTerminate, setProcessToTerminate] = useState<ProcessSnapshot | null>(null);
@@ -75,10 +77,10 @@ export function App(): ReactElement {
     try {
       const result = await window.electronAPI.killProcess(process.pid);
       setNotice(result.ok
-        ? { text: `Terminate signal sent to ${target}`, isError: false }
-        : { text: `Can’t terminate ${target}: ${describeTerminateError(result.error)}`, isError: true });
+        ? { text: t.terminate.sent(target), isError: false }
+        : { text: t.terminate.failed(target, describeTerminateError(result.error, t.terminate)), isError: true });
     } catch {
-      setNotice({ text: `Can’t terminate ${target}`, isError: true });
+      setNotice({ text: t.terminate.failed(target, t.terminate.unknownError), isError: true });
     } finally {
       setTerminatingPid(null);
     }
@@ -123,7 +125,7 @@ export function App(): ReactElement {
         </main>
       ) : (
         <main className="grid flex-1 place-items-center text-ink-muted">
-          {monitor.hasError ? 'Can’t read system metrics. Trying again…' : 'Reading system metrics…'}
+          {monitor.hasError ? t.loadingFailed : t.loading}
         </main>
       )}
 
@@ -145,6 +147,14 @@ export function App(): ReactElement {
         ) : null}
       </div>
     </div>
+  );
+}
+
+export function App(): ReactElement {
+  return (
+    <I18nProvider>
+      <Dashboard />
+    </I18nProvider>
   );
 }
 

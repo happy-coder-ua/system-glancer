@@ -1,3 +1,4 @@
+import type { Messages } from '@/i18n/messages';
 import type { ProcessSnapshot } from '@/types/system';
 
 export type ProcessSortKey = 'name' | 'pid' | 'user' | 'elapsed' | 'cpu' | 'memory';
@@ -7,23 +8,10 @@ export interface ProcessSort {
   direction: 'asc' | 'desc';
 }
 
-const PROCESS_STATES: Record<string, string> = {
-  R: 'Running',
-  S: 'Sleeping',
-  D: 'Waiting',
-  T: 'Stopped',
-  Z: 'Zombie',
-  I: 'Idle',
-};
-
 export function getProcessName(command: string): string {
   const trimmed = command.trim();
   // Kernel workers such as "kworker/0:1" contain slashes without being paths.
   return trimmed.startsWith('/') ? trimmed.split('/').pop() || trimmed : trimmed;
-}
-
-export function getProcessState(state: string): string {
-  return PROCESS_STATES[state.toUpperCase()] ?? state;
 }
 
 /** Converts the `[[dd-]hh:]mm:ss` format printed by ps into seconds. */
@@ -68,14 +56,14 @@ export function sortProcesses(processes: ProcessSnapshot[], sort: ProcessSort): 
   ));
 }
 
-export function describeTerminateError(error: string | undefined): string {
+export function describeTerminateError(error: string | undefined, messages: Messages['terminate']): string {
   if (error?.includes('EPERM')) {
-    return 'permission denied, it belongs to another user';
+    return messages.notPermitted;
   }
 
   if (error?.includes('ESRCH')) {
-    return 'it has already exited';
+    return messages.alreadyExited;
   }
 
-  return error ?? 'unknown error';
+  return error ?? messages.unknownError;
 }

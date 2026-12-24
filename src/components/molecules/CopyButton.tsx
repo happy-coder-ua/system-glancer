@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Icon } from '@/components/atoms/Icon';
+import { useI18n } from '@/i18n/I18nProvider';
 
 interface CopyButtonProps {
   text: string;
@@ -11,6 +12,7 @@ interface CopyButtonProps {
 
 /** Shows a piece of text and copies it to the clipboard when clicked. */
 export function CopyButton({ text, isWrapped = false, className = '' }: CopyButtonProps): ReactElement {
+  const { t } = useI18n();
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
@@ -34,7 +36,7 @@ export function CopyButton({ text, isWrapped = false, className = '' }: CopyButt
   return (
     <button
       type="button"
-      title={isCopied ? 'Copied' : `Copy ${text}`}
+      title={isCopied ? t.copied : t.copy(text)}
       className={`group inline-flex max-w-full items-center gap-1 rounded-sm text-left font-mono hover:text-ink ${className}`}
       onClick={() => {
         void onCopy();

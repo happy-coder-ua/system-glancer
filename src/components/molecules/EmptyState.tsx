@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { CopyButton } from '@/components/molecules/CopyButton';
+import { useI18n } from '@/i18n/I18nProvider';
 
 interface EmptyStateProps {
   message: string;
@@ -8,9 +9,11 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({ message, snapInterface }: EmptyStateProps): ReactElement {
+  const { t } = useI18n();
+
   return (
     <div className="py-1 text-xs text-ink-muted">
-      <p>{message} If you installed the snap, allow access with:</p>
+      <p>{message} {t.snapHint}</p>
       <CopyButton
         text={`sudo snap connect system-glancer:${snapInterface}`}
         isWrapped

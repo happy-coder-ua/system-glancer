@@ -30,6 +30,16 @@
   <url type="vcs-browser">https://github.com/happy-coder-ua/system-glancer</url>
 
   <releases>
+    <release version="1.2.0" date="2026-12-24">
+      <description>
+        <p>Live process load, disk speed, and a Ukrainian interface.</p>
+        <ul>
+          <li>Process CPU now shows the load since the last refresh instead of the average since the process started</li>
+          <li>Added read and write speed for every mounted disk</li>
+          <li>Added a Ukrainian translation, including the application menu, with a language switch</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-24">
       <description>
         <p>Redesigned dashboard that fits on one screen.</p>

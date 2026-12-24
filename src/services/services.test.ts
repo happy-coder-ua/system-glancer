@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildStepPath, findSampleAt, getNiceByteMax } from '@/services/chart';
+import { createFormatters } from '@/services/format';
 import { getProcessName, parseElapsedSeconds } from '@/services/processes';
 import { readSensor } from '@/services/sensors';
 
@@ -23,6 +24,27 @@ describe('chart', () => {
     expect(getNiceByteMax(0)).toBe(10 * 1024);
     expect(getNiceByteMax(600 * 1024)).toBe(1024 ** 2);
     expect(getNiceByteMax(3 * 1024 ** 2)).toBe(5 * 1024 ** 2);
+  });
+});
+
+describe('formatters', () => {
+  const en = createFormatters('en');
+  const uk = createFormatters('uk');
+
+  it('uses the units and decimal mark of each language', () => {
+    expect(en.ratePerSecond(1536)).toBe('1.5 KB/s');
+    expect(uk.ratePerSecond(1536)).toBe('1,5 КБ/с');
+    expect(uk.bytes(0)).toBe('0 Б');
+  });
+
+  it('formats uptime without empty leading units', () => {
+    expect(en.uptime(59 * 60)).toBe('59m');
+    expect(en.uptime(86400)).toBe('1d 0h 0m');
+    expect(uk.uptime(3660)).toBe('1 год 1 хв');
+  });
+
+  it('picks Ukrainian plural forms', () => {
+    expect([1, 4, 16, 22].map(uk.pluralForm)).toEqual(['one', 'few', 'many', 'few']);
   });
 });
 

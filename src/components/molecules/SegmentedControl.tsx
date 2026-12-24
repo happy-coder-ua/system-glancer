@@ -5,6 +5,7 @@ import type { IconName } from '@/components/atoms/Icon';
 export interface SegmentedOption<Value extends string | number> {
   value: Value;
   label: string;
+  title?: string;
   /** Shown instead of the label, which stays available as a tooltip. */
   icon?: IconName;
 }
@@ -30,7 +31,7 @@ export function SegmentedControl<Value extends string | number>({
       {options.map((option) => (
         <label
           key={option.value}
-          title={option.icon ? option.label : undefined}
+          title={option.title ?? (option.icon ? option.label : undefined)}
           className="relative flex h-full min-w-8 cursor-pointer items-center justify-center rounded-md px-2 text-xs text-ink-muted tabular-nums hover:text-ink has-checked:bg-raised has-checked:font-semibold has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-memory"
         >
           <input
