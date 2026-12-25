@@ -34,6 +34,8 @@ export interface DiskSnapshot {
   used: number;
   total: number;
   usage: number;
+  /** True for file systems that cannot be written to, such as disc images; they are full by design. */
+  isReadOnly: boolean;
   /** Null when the kernel reports no counters for the device. */
   readBytesPerSecond: number | null;
   writeBytesPerSecond: number | null;
@@ -50,6 +52,8 @@ export interface NetworkSnapshot {
 
 export interface ProcessSnapshot {
   pid: number;
+  /** Distinguishes a process from a later one that reuses its PID. */
+  startTime: string;
   user: string;
   state: string;
   elapsed: string;

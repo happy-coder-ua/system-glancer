@@ -39,6 +39,7 @@ const snapshot: SystemSnapshot = {
       used: 20,
       total: 100,
       usage: 0.2,
+      isReadOnly: false,
       readBytesPerSecond: 3 * 1024 * 1024,
       writeBytesPerSecond: 0,
     },
@@ -64,6 +65,7 @@ const snapshot: SystemSnapshot = {
   processes: [
     {
       pid: 1001,
+      startTime: '5100',
       user: 'sekam',
       state: 'R',
       elapsed: '00:12',
@@ -74,6 +76,7 @@ const snapshot: SystemSnapshot = {
     },
     {
       pid: 2002,
+      startTime: '320',
       user: 'root',
       state: 'S',
       elapsed: '1-02:00:00',

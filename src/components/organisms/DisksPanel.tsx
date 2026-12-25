@@ -33,7 +33,7 @@ export function DisksPanel({ disks }: DisksPanelProps): ReactElement {
       {disks.length > 0 ? (
         <ul className="space-y-2">
           {disks.map((disk) => {
-            const level = getUsageLevel(disk.usage);
+            const level = disk.isReadOnly ? 'normal' : getUsageLevel(disk.usage);
             return (
               <li key={`${disk.device}-${disk.mount}`} title={[disk.deviceLabel, disk.deviceDetails].filter(Boolean).join('\n')}>
                 <div className="flex items-baseline justify-between gap-3">

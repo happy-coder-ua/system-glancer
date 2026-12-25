@@ -30,6 +30,18 @@
   <url type="vcs-browser">https://github.com/happy-coder-ua/system-glancer</url>
 
   <releases>
+    <release version="1.2.1" date="2026-12-25">
+      <description>
+        <p>Safer process termination and fewer false alarms.</p>
+        <ul>
+          <li>Terminating a process no longer affects another one that took over its PID</li>
+          <li>Processes with Chinese, Japanese, or Korean names are listed again</li>
+          <li>Charts keep working after the system clock is set back</li>
+          <li>Read-only disc images no longer show a low space warning</li>
+          <li>Packages include the license of the bundled fonts</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-24">
       <description>
         <p>Live process load, disk speed, and a Ukrainian interface.</p>

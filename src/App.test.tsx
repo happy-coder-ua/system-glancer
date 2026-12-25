@@ -93,7 +93,7 @@ describe('App', () => {
     vi.mocked(window.electronAPI.killProcess).mockResolvedValueOnce({ ok: false, error: 'kill EPERM' });
     await user.click(terminateButton);
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Terminate' }));
-    expect(window.electronAPI.killProcess).toHaveBeenCalledExactlyOnceWith(2002);
+    expect(window.electronAPI.killProcess).toHaveBeenCalledExactlyOnceWith(2002, '320');
     expect(await screen.findByText(/Can’t terminate postgres \(PID 2002\): permission denied/)).toBeInTheDocument();
   });
 
@@ -134,6 +134,40 @@ describe('App', () => {
     await renderDashboard();
 
     expect(getPanel('Disks')).not.toHaveTextContent('Read');
+  });
+
+  it('warns about full disks but not about read-only images', async () => {
+    const snapshot = await window.electronAPI.getSystemSnapshot();
+    const [disk] = snapshot.disks;
+    vi.mocked(window.electronAPI.getSystemSnapshot).mockResolvedValueOnce({
+      ...snapshot,
+      disks: [
+        { ...disk, usage: 1 },
+        { ...disk, mount: '/media/sekam/Ubuntu', usage: 1, isReadOnly: true },
+      ],
+    });
+    await renderDashboard();
+
+    const [fullDisk, image] = within(getPanel('Disks')).getAllByRole('listitem');
+    expect(fullDisk).toHaveTextContent('Critical:100%');
+    expect(image).toHaveTextContent('100%');
+    expect(image).not.toHaveTextContent('Critical:');
+  });
+
+  it('forgets samples from the future when the clock is set back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const snapshot = await window.electronAPI.getSystemSnapshot();
+    const getSnapshot = vi.mocked(window.electronAPI.getSystemSnapshot);
+    const hour = 3_600_000;
+    for (const [timestamp, overall] of [[hour, 0.9], [hour + 2000, 0.9], [1000, 0.1], [3000, 0.2]]) {
+      getSnapshot.mockResolvedValueOnce({ ...snapshot, timestamp, cpu: { ...snapshot.cpu, overall } });
+    }
+    await renderDashboard();
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(screen.getByRole('img', { name: /CPU now 90%, peak 90%/ })).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(screen.getByRole('img', { name: /CPU now 20%, peak 20%/ })).toBeInTheDocument();
   });
 
   it('switches the whole interface to Ukrainian', async () => {

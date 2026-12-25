@@ -8,7 +8,9 @@ export interface DiskCounters {
   writtenBytes: number;
 }
 
-export interface ProcessCpuTime {
+export interface ProcessStat {
+  name: string;
+  /** CPU time used so far. */
   ticks: number;
   /** Distinguishes a process from a later one that reuses its PID. */
   startTime: string;
@@ -46,13 +48,16 @@ export function createRateMeter(): RateMeter {
 }
 
 /** Parses /proc/<pid>/stat. */
-export function parseProcessStat(stat: string): ProcessCpuTime | null {
+export function parseProcessStat(stat: string): ProcessStat | null {
   // The process name is in parentheses and may itself contain spaces and parentheses.
-  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  const nameEnd = stat.lastIndexOf(')');
+  // The kernel cuts names at 15 bytes, which can leave half a character at the end.
+  const name = stat.slice(stat.indexOf('(') + 1, nameEnd).replace(/\uFFFD+$/, '');
+  const fields = stat.slice(nameEnd + 2).split(' ');
   const ticks = Number(fields[11]) + Number(fields[12]);
   const startTime = fields[19];
 
-  return Number.isFinite(ticks) && startTime ? { ticks, startTime } : null;
+  return Number.isFinite(ticks) && startTime ? { name, ticks, startTime } : null;
 }
 
 export function ticksToCpuPercent(ticksPerSecond: number): number {
