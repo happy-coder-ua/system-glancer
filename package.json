@@ -1,7 +1,7 @@
 {
   "name": "system-glancer",
   "productName": "System Glancer",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Ubuntu system monitor desktop app inspired by Glances",
   "author": {
     "name": "Serhii Kaminskyi",
@@ -15,12 +15,13 @@
   "main": "dist-electron/main.js",
   "license": "Apache-2.0",
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks",
+    "prepare": "[ ! -e .git ] || git config core.hooksPath .githooks",
     "dev": "vite",
     "build": "tsc && vite build && electron-builder --linux",
     "build:dir": "tsc && vite build && electron-builder --linux dir",
     "build:snap": "snapcraft",
     "preview": "vite preview",
+    "typecheck": "tsc && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

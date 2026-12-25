@@ -8,3 +8,7 @@ coverage/
 .DS_Store
 Thumbs.db
 *.snap
+
+# Personal Claude Code settings
+.claude/settings.local.json
+CLAUDE.local.md

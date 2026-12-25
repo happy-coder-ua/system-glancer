@@ -1,35 +1,52 @@
 #!/bin/sh
+# Blocks a commit unless it raises the version in package.json and keeps
+# package-lock.json in step. Reads the staged files, because those are what
+# gets committed; the working tree may differ.
 
-# Ensure package.json version is bumped before each commit
-CURRENT_VERSION=$(node -p "require('./package.json').version" 2>/dev/null)
-PREVIOUS_VERSION=$(git show HEAD:package.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync('/dev/stdin','utf8')).version" 2>/dev/null)
-
-if [ -z "$CURRENT_VERSION" ]; then
-  echo "ERROR: Could not read version from package.json"
+fail() {
+  echo "" >&2
+  echo "COMMIT BLOCKED: $1" >&2
+  echo "" >&2
+  echo "Raise the version in both files, then stage them:" >&2
+  echo "  npm version patch --no-git-tag-version   # bug fix:      1.0.0 -> 1.0.1" >&2
+  echo "  npm version minor --no-git-tag-version   # new feature:  1.0.1 -> 1.1.0" >&2
+  echo "  npm version major --no-git-tag-version   # breaking:     1.1.0 -> 2.0.0" >&2
+  echo "  git add package.json package-lock.json" >&2
+  echo "" >&2
   exit 1
+}
+
+# read_json <git object> <expression on the parsed file "f">
+read_json() {
+  git show "$1" 2>/dev/null |
+    node -p "const f = JSON.parse(require('fs').readFileSync(0, 'utf8')); $2" 2>/dev/null
+}
+
+command -v node >/dev/null || { echo "COMMIT BLOCKED: node is not in PATH." >&2; exit 1; }
+
+NEXT=$(read_json :package.json 'f.version')
+LOCK=$(read_json :package-lock.json '[f.version, f.packages[""].version].join(" ")')
+
+echo "$NEXT" | grep -Eq '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$' ||
+  fail "staged package.json version \"$NEXT\" is not MAJOR.MINOR.PATCH."
+
+[ "$LOCK" = "$NEXT $NEXT" ] ||
+  fail "staged package-lock.json does not have version $NEXT."
+
+# An amended commit replaces HEAD, so compare with the commit before it.
+BASE=HEAD
+if tr '\0' '\n' <"/proc/$PPID/cmdline" 2>/dev/null | grep -qx -e '--amend'; then
+  BASE=HEAD~1
 fi
 
-if [ "$CURRENT_VERSION" = "$PREVIOUS_VERSION" ]; then
-  echo ""
-  echo "╔══════════════════════════════════════════════════════════╗"
-  echo "║  VERSION NOT BUMPED!                                    ║"
-  echo "║                                                         ║"
-  echo "║  Current version: $CURRENT_VERSION"
-  echo "║                                                         ║"
-  echo "║  Bump the version in package.json before committing:    ║"
-  echo "║    Patch (bug fix):      x.x.X  (e.g. 1.0.0 → 1.0.1)  ║"
-  echo "║    Minor (new feature):  x.X.0  (e.g. 1.0.1 → 1.1.0)  ║"
-  echo "║    Major (breaking):     X.0.0  (e.g. 1.1.0 → 2.0.0)  ║"
-  echo "╚══════════════════════════════════════════════════════════╝"
-  echo ""
-  exit 1
+PREVIOUS=$(read_json "$BASE:package.json" 'f.version')
+[ -n "$PREVIOUS" ] || exit 0
+
+if [ "$NEXT" = "$PREVIOUS" ]; then
+  # A merge may keep the version that one of its sides already raised.
+  [ -e "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
+  fail "version is still $NEXT."
 fi
 
-# Ensure package.json is staged if version changed
-if ! git diff --cached --name-only | grep -q "^package.json$"; then
-  echo ""
-  echo "ERROR: package.json version changed but file is not staged."
-  echo "Run: git add package.json"
-  echo ""
-  exit 1
-fi
+HIGHEST=$(printf '%s\n%s\n' "$PREVIOUS" "$NEXT" | sort -V | tail -n 1)
+[ "$HIGHEST" = "$NEXT" ] || fail "version goes down from $PREVIOUS to $NEXT."
