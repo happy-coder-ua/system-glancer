@@ -88,7 +88,8 @@ export function useSystemMonitor(): SystemMonitor {
           setSnapshot(nextSnapshot);
           setHasError(false);
           setHistory((current) => [
-            ...current.filter(({ time }) => time > sample.time - HISTORY_RETENTION),
+            // Samples from the future appear when the system clock is set back.
+            ...current.filter(({ time }) => time > sample.time - HISTORY_RETENTION && time < sample.time),
             sample,
           ]);
         }

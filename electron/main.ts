@@ -8,7 +8,9 @@ import { promisify } from 'node:util';
 import Store from 'electron-store';
 import { buildAppMenu } from './menu';
 import type { Language } from './menu';
+import { parseReadOnlyMounts } from './mounts';
 import { createRateMeter, parseDiskStats, parseProcessStat, ticksToCpuPercent } from './rates';
+import type { ProcessStat } from './rates';
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
@@ -102,6 +104,7 @@ interface DiskSnapshot {
   used: number;
   total: number;
   usage: number;
+  isReadOnly: boolean;
   readBytesPerSecond: number | null;
   writeBytesPerSecond: number | null;
 }
@@ -156,6 +159,7 @@ interface IpRouteEntry {
 
 interface ProcessSnapshot {
   pid: number;
+  startTime: string;
   user: string;
   state: string;
   elapsed: string;
@@ -484,7 +488,10 @@ async function getDiskRates(): Promise<{ reads: Map<string, number>; writes: Map
 
 async function getDiskUsageFromMounts(mounts: MountedDeviceCandidate[]): Promise<DiskSnapshot[]> {
   const seenMounts = new Set<string>();
-  const { reads, writes } = await getDiskRates();
+  const [{ reads, writes }, readOnlyMounts] = await Promise.all([
+    getDiskRates(),
+    readFile('/proc/self/mountinfo', 'utf-8').then(parseReadOnlyMounts).catch(() => new Set<string>()),
+  ]);
   const disks = await Promise.all(mounts.map(async ({
     device,
     kernelName,
@@ -517,6 +524,7 @@ async function getDiskUsageFromMounts(mounts: MountedDeviceCandidate[]): Promise
         used,
         total,
         usage: used / total,
+        isReadOnly: readOnlyMounts.has(mount),
         readBytesPerSecond: reads.get(kernelName) ?? null,
         writeBytesPerSecond: writes.get(kernelName) ?? null,
       };
@@ -674,7 +682,8 @@ async function getNetworkInfo(): Promise<NetworkSnapshot[]> {
     counters = {};
   }
 
-  const now = Date.now();
+  // Unlike the system time, this clock is never set back.
+  const now = performance.now();
   const elapsedSeconds = previousNetworkTimestamp ? Math.max((now - previousNetworkTimestamp) / 1000, 0.001) : null;
 
   const snapshots = visibleInterfaces
@@ -739,27 +748,13 @@ async function getNetworkInfo(): Promise<NetworkSnapshot[]> {
   return snapshots;
 }
 
-const PROCESS_NAME_WIDTH = 64;
 const PROCESS_LIST_MAX_BUFFER = 16 * 1024 * 1024;
-const PROCESS_LINE_PATTERN = new RegExp(
-  `^(\\d+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+([\\d.]+)\\s(.{${PROCESS_NAME_WIDTH}})\\s(.+)$`,
-);
+const PROCESS_LINE_PATTERN = /^(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s*(.*)$/;
 
 const measureProcessTicks = createRateMeter();
 
-/**
- * Reads how busy each process was since the previous call.
- * The %CPU column of ps is an average over the whole life of a process instead.
- */
-async function getProcessCpuPercents(pids: number[]): Promise<Map<number, number>> {
-  const readings = await Promise.all(pids.map(async (pid) => {
-    const cpuTime = parseProcessStat(await readFile(`/proc/${pid}/stat`, 'utf-8').catch(() => ''));
-    return cpuTime ? { pid, key: `${pid}:${cpuTime.startTime}`, ticks: cpuTime.ticks } : null;
-  }));
-  const known = readings.filter((reading) => reading !== null);
-  const rates = measureProcessTicks(new Map(known.map(({ key, ticks }) => [key, ticks])), performance.now());
-
-  return new Map(known.map(({ pid, key }) => [pid, ticksToCpuPercent(rates.get(key) ?? 0)]));
+async function readProcessStat(pid: number): Promise<ProcessStat | null> {
+  return parseProcessStat(await readFile(`/proc/${pid}/stat`, 'utf-8').catch(() => ''));
 }
 
 async function getProcesses(): Promise<ProcessSnapshot[]> {
@@ -767,37 +762,44 @@ async function getProcesses(): Promise<ProcessSnapshot[]> {
     const ps = execFileAsync('ps', [
       '-ww',
       '-eo',
-      // Fixed widths keep long user names whole and let names contain spaces.
-      `pid=,user:32=,state=,etime=,%mem=,comm:${PROCESS_NAME_WIDTH}=,args=`,
+      // A fixed width keeps long user names whole.
+      'pid=,user:32=,state=,etime=,%mem=,args=',
       '--no-headers',
     ], { maxBuffer: PROCESS_LIST_MAX_BUFFER });
     const { stdout } = await ps;
 
-    const processes = stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const match = line.match(PROCESS_LINE_PATTERN);
-        // The ps call that produced this list is not worth showing in it.
-        if (!match || Number(match[1]) === ps.child.pid) {
-          return null;
-        }
+    const rows = await Promise.all(stdout.split('\n').map(async (line) => {
+      const match = line.trim().match(PROCESS_LINE_PATTERN);
+      // The ps call that produced this list is not worth showing in it.
+      if (!match || Number(match[1]) === ps.child.pid) {
+        return null;
+      }
 
-        return {
-          pid: Number(match[1]),
-          user: match[2],
-          state: match[3],
-          elapsed: match[4],
-          memory: Number(match[5]),
-          command: match[6].trim(),
-          commandLine: match[7],
-        };
-      })
-      .filter((process) => process !== null);
-    const cpuPercents = await getProcessCpuPercents(processes.map(({ pid }) => pid));
+      const pid = Number(match[1]);
+      const stat = await readProcessStat(pid);
+      // No stat means the process has exited since ps listed it.
+      return stat ? { pid, stat, match } : null;
+    }));
+    const running = rows.filter((row) => row !== null);
 
-    return processes.map((process) => ({ ...process, cpu: cpuPercents.get(process.pid) ?? 0 }));
+    // The %CPU column of ps is an average over the whole life of a process, so measure it here.
+    const getKey = (pid: number, stat: ProcessStat): string => `${pid}:${stat.startTime}`;
+    const rates = measureProcessTicks(
+      new Map(running.map(({ pid, stat }) => [getKey(pid, stat), stat.ticks])),
+      performance.now(),
+    );
+
+    return running.map(({ pid, stat, match }) => ({
+      pid,
+      startTime: stat.startTime,
+      user: match[2],
+      state: match[3],
+      elapsed: match[4],
+      cpu: ticksToCpuPercent(rates.get(getKey(pid, stat)) ?? 0),
+      memory: Number(match[5]),
+      command: stat.name,
+      commandLine: match[6] || stat.name,
+    }));
   } catch {
     return [];
   }
@@ -885,7 +887,13 @@ ipcMain.handle('system:get-snapshot', async () => {
   return getSystemSnapshot();
 });
 
-ipcMain.handle('system:kill-process', async (_event, pid: number) => {
+ipcMain.handle('system:kill-process', async (_event, pid: number, startTime: string) => {
+  // The list may be old, and Linux gives the PID of an exited process to a new one.
+  const stat = await readProcessStat(pid);
+  if (stat?.startTime !== startTime) {
+    return { ok: false, error: 'ESRCH: the process has already exited' };
+  }
+
   try {
     process.kill(pid, 'SIGTERM');
     return { ok: true };

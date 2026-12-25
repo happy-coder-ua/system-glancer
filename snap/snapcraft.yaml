@@ -67,6 +67,8 @@ parts:
       rm -f "$APP_DIR/resources/app.asar"
       rm -rf "$APP_DIR/resources/default_app.asar"
 
+      cp node_modules/@fontsource-variable/ubuntu-sans/LICENSE "$APP_DIR/LICENSE.ubuntu-fonts.txt"
+
       cp package.json "$APP_DIR/resources/app/"
       cp -r dist "$APP_DIR/resources/app/"
       cp -r dist-electron "$APP_DIR/resources/app/"

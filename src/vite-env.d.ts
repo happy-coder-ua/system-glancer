@@ -4,7 +4,7 @@ import type { KillProcessResult, Language, SystemSnapshot, ThemeSource } from '@
 
 interface ElectronAPI {
   getSystemSnapshot: () => Promise<SystemSnapshot>;
-  killProcess: (pid: number) => Promise<KillProcessResult>;
+  killProcess: (pid: number, startTime: string) => Promise<KillProcessResult>;
   storeGet: (key: string) => Promise<unknown>;
   storeSet: (key: string, value: unknown) => Promise<void>;
   setTheme: (theme: ThemeSource) => Promise<void>;

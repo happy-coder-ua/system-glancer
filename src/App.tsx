@@ -75,7 +75,7 @@ function Dashboard(): ReactElement {
     setTerminatingPid(process.pid);
 
     try {
-      const result = await window.electronAPI.killProcess(process.pid);
+      const result = await window.electronAPI.killProcess(process.pid, process.startTime);
       setNotice(result.ok
         ? { text: t.terminate.sent(target), isError: false }
         : { text: t.terminate.failed(target, describeTerminateError(result.error, t.terminate)), isError: true });
