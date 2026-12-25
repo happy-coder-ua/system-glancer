@@ -45,6 +45,7 @@ sudo snap connect system-glancer:network-observe
 - `npm run dev` — start the app in development mode
 - `npm run build` — typecheck, build, package AppImage and deb
 - `npm run build:dir` — build unpacked Linux app
+- `npm run typecheck` — typecheck the renderer and the Electron code
 - `npm run test` — run tests once
 
 ## Features
@@ -77,7 +78,9 @@ sudo snap connect system-glancer:network-observe
 
 ## Versioning
 
-Follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). Version in `package.json` must be bumped before every commit. A `pre-commit` hook enforces this.
+Follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). The version must be raised before every commit, in both `package.json` and `package-lock.json`. A `pre-commit` hook enforces this.
+
+`npm version patch --no-git-tag-version` (or `minor` / `major`) updates both files.
 
 ## Notes
 

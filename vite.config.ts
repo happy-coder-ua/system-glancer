@@ -1,9 +1,16 @@
-/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
+import type { InlineConfig } from 'vitest/node';
 import path from 'node:path';
 import electron from 'vite-plugin-electron';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+
+// Vitest types `test` only for the older Vite it bundles, so declare it for ours.
+declare module 'vite' {
+  interface UserConfig {
+    test?: InlineConfig;
+  }
+}
 
 function getElectronDevArgs(): string[] {
   const args = ['.', '--no-sandbox'];

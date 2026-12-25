@@ -30,6 +30,11 @@
   <url type="vcs-browser">https://github.com/happy-coder-ua/system-glancer</url>
 
   <releases>
+    <release version="1.2.2" date="2026-12-25">
+      <description>
+        <p>Internal development changes only. The app works the same as before.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-25">
       <description>
         <p>Safer process termination and fewer false alarms.</p>
